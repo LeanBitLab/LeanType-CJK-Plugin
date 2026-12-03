@@ -1715,15 +1715,17 @@ size_t MatrixSearch::get_lpis(const uint16* splid_str, size_t splid_str_len,
 
     size_t remain_num = 0;
     for (size_t pos = 0; pos < lpsi_num; pos++) {
-      if (pos > 0 && utf16_strcmp(lpsis[pos].str, lpsis[pos - 1].str) == 0) {
-        if (lpsis[pos].lpi.psb < lpsis[pos - 1].lpi.psb) {
-          assert(remain_num > 0);
-          lma_buf[remain_num - 1] = lpsis[pos].lpi;
-        }
-        continue;
-      }
+      // Skip the full sentence candidate first: none of its repeated items is
+      // kept, so they must not replace the item kept before them.
       if (NULL != pfullsent && utf16_strcmp(lpsis[pos].str, pfullsent) == 0)
         continue;
+
+      if (pos > 0 && utf16_strcmp(lpsis[pos].str, lpsis[pos - 1].str) == 0) {
+        assert(remain_num > 0);
+        if (lpsis[pos].lpi.psb < lma_buf[remain_num - 1].psb)
+          lma_buf[remain_num - 1] = lpsis[pos].lpi;
+        continue;
+      }
 
       lma_buf[remain_num] = lpsis[pos].lpi;
       remain_num++;
@@ -1746,23 +1748,16 @@ size_t MatrixSearch::get_lpis(const uint16* splid_str, size_t splid_str_len,
 
     size_t remain_num = 0;
     for (size_t pos = 0; pos < num; pos++) {
-      if (pos > 0 && lma_buf[pos].hanzi == lma_buf[pos - 1].hanzi) {
-        if (NULL != pfullsent &&
-            static_cast<char16>(0) == pfullsent[1] &&
-            lma_buf[pos].hanzi == pfullsent[0])
-          continue;
-
-        if (lma_buf[pos].psb < lma_buf[pos - 1].psb) {
-          assert(remain_num > 0);
-          assert(lma_buf[remain_num - 1].hanzi == lma_buf[pos].hanzi);
-          lma_buf[remain_num - 1] = lma_buf[pos];
-        }
-        continue;
-      }
       if (NULL != pfullsent &&
           static_cast<char16>(0) == pfullsent[1] &&
           lma_buf[pos].hanzi == pfullsent[0])
           continue;
+
+      if (remain_num > 0 && lma_buf[remain_num - 1].hanzi == lma_buf[pos].hanzi) {
+        if (lma_buf[pos].psb < lma_buf[remain_num - 1].psb)
+          lma_buf[remain_num - 1] = lma_buf[pos];
+        continue;
+      }
 
       lma_buf[remain_num] = lma_buf[pos];
       remain_num++;
