@@ -2,6 +2,8 @@
 package com.leanbitlab.leantype.cjk.plugin
 
 import android.content.Context
+import android.icu.text.Transliterator
+import android.os.Build
 import android.util.Log
 import com.leanbitlab.leantype.cjk.plugin.japanese.JapaneseDictionary
 import com.leanbitlab.leantype.cjk.plugin.japanese.JapaneseEngine
@@ -14,6 +16,11 @@ import java.io.FileOutputStream
 class CjkEngineImpl : ICjkEngine {
 
     private var activeLanguage = "zh"
+    private var useTraditional = false
+    // shortcut: character conversion without regional vocabulary, needs Android 10; use OpenCC if users report wrong words
+    private val toTraditional: Transliterator? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Transliterator.getInstance("Simplified-Traditional") else null
+    }
     private var isPinyinReady = false
     private var isJapaneseReady = false
 
@@ -38,10 +45,15 @@ class CjkEngineImpl : ICjkEngine {
                 activeLanguage = lang
                 Log.d(TAG, "Switched CJK engine active language to $activeLanguage")
             }
+            useTraditional = isTraditionalChinese(locale)
             return true
         }
         return false
     }
+
+    // the Pinyin dictionary is Simplified, so only the output is converted; the decoder keeps working by index
+    private fun localized(text: String): String =
+        if (useTraditional) toTraditional?.transliterate(text) ?: text else text
 
     override fun supportsLanguage(language: String): Boolean {
         val lang = language.lowercase().split("_", "-")[0]
@@ -238,7 +250,9 @@ class CjkEngineImpl : ICjkEngine {
         return if (activeLanguage == "ja") {
             japaneseEngine?.getContext()
         } else {
-            cachedPinyinContext
+            cachedPinyinContext?.let { context ->
+                context.copy(candidates = context.candidates.map { it.copy(text = localized(it.text)) })
+            }
         }
     }
 
@@ -248,7 +262,7 @@ class CjkEngineImpl : ICjkEngine {
         } else {
             val commit = pendingPinyinCommit
             pendingPinyinCommit = null
-            commit
+            commit?.let { localized(it) }
         }
     }
 
@@ -444,6 +458,12 @@ class CjkEngineImpl : ICjkEngine {
     }
 
     companion object {
+        internal fun isTraditionalChinese(locale: String): Boolean {
+            val parts = locale.split("_", "-")
+            if (!parts[0].equals("zh", ignoreCase = true) || parts.any { it.equals("Hans", ignoreCase = true) }) return false
+            return parts.drop(1).any { it.uppercase() in setOf("HANT", "TW", "HK", "MO") }
+        }
+
         private const val TAG = "CjkEngineImpl"
         private const val DICT_PINYIN_FILENAME = "dict_pinyin.dat"
         private const val USER_PINYIN_FILENAME = "usr_pinyin.dat"
