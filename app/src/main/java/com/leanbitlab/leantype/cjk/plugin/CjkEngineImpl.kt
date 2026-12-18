@@ -211,6 +211,8 @@ class CjkEngineImpl : ICjkEngine {
 
             // Letters 'a'..'z', 'A'..'Z', or single quote '\'' delimiter
             in 'a'.code..'z'.code, in 'A'.code..'Z'.code, '\''.code -> {
+                // the decoder only searches this many characters: more would be committed without its tail
+                if (pinyinBuffer.length >= MAX_PINYIN_LENGTH) return true
                 val ch = keysym.toChar()
                 pinyinBuffer.insert(pinyinCursor, ch)
                 pinyinCursor++
@@ -379,17 +381,6 @@ class CjkEngineImpl : ICjkEngine {
         return count
     }
 
-    private fun normalizePinyin(raw: String): String {
-        if (raw.isEmpty()) return raw
-        // 1. Map [ln]ve -> [ln]ue (e.g. lve -> lue, nve -> nue, lvexian -> luexian)
-        var s = REGEX_L_N_VE.replace(raw, "$1ue")
-        // 2. Map [jqxy]v -> [jqxy]u (e.g. jv -> ju, qv -> qu, xv -> xu, yv -> yu, xve -> xue)
-        s = REGEX_J_Q_X_Y_V.replace(s, "$1u")
-        // 3. Map isolated v at start of word or after syllable delimiter ' (e.g. v -> yu, ve -> yue, van -> yuan, vn -> yun)
-        s = REGEX_ISOLATED_V.replace(s, "$1yu")
-        return s
-    }
-
     private fun updatePinyinContext(candidateCount: Int) {
         if (pinyinBuffer.isEmpty()) {
             cachedPinyinContext = null
@@ -458,6 +449,17 @@ class CjkEngineImpl : ICjkEngine {
     }
 
     companion object {
+        internal fun normalizePinyin(raw: String): String {
+            if (raw.isEmpty()) return raw
+            // 1. Map [ln]ve -> [ln]ue (e.g. lve -> lue, nve -> nue, lvexian -> luexian)
+            var s = REGEX_L_N_VE.replace(raw, "$1ue")
+            // 2. Map [jqxy]v -> [jqxy]u (e.g. jv -> ju, qv -> qu, xv -> xu, yv -> yu, xve -> xue)
+            s = REGEX_J_Q_X_Y_V.replace(s, "$1u")
+            // 3. Map isolated v at start of word or after syllable delimiter ' (e.g. v -> yu, ve -> yue, van -> yuan, vn -> yun)
+            s = REGEX_ISOLATED_V.replace(s, "$1yu")
+            return s
+        }
+
         internal fun isTraditionalChinese(locale: String): Boolean {
             val parts = locale.split("_", "-")
             if (!parts[0].equals("zh", ignoreCase = true) || parts.any { it.equals("Hans", ignoreCase = true) }) return false
@@ -470,6 +472,8 @@ class CjkEngineImpl : ICjkEngine {
         private const val DICT_JAPANESE_FILENAME = "dict_japanese.dat"
         private const val USER_JAPANESE_FILENAME = "usr_japanese.dat"
         private const val MAX_CANDIDATES_PER_PAGE = 30
+        // kMaxSearchSteps (40) in dictdef.h, minus the end mark
+        private const val MAX_PINYIN_LENGTH = 39
 
         private const val XK_BACKSPACE = 0xff08
         private const val XK_RETURN = 0xff0d
