@@ -186,11 +186,14 @@ class JapaneseDictionary {
         val file = userDictFile ?: return
         try {
             synchronized(userDict) {
-                file.bufferedWriter(Charsets.UTF_8).use { writer ->
+                // a temp file renamed over the real one: a kill while writing must not cut the learned words short
+                val partial = File(file.parentFile, "${file.name}.tmp")
+                partial.bufferedWriter(Charsets.UTF_8).use { writer ->
                     for ((k, cands) in userDict) {
                         writer.write("$k\t${cands.joinToString(",")}\n")
                     }
                 }
+                check(partial.renameTo(file)) { "could not replace the user dictionary" }
                 isUserDictDirty = false
             }
         } catch (e: Exception) {

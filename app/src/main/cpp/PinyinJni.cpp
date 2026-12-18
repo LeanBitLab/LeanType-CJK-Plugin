@@ -17,7 +17,8 @@ extern "C" {
 JNIEXPORT jboolean JNICALL
 Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeOpenDecoder(
         JNIEnv *env, jclass clazz, jstring fn_sys_dict, jstring fn_usr_dict) {
-    const char *sys_dict = env->GetStringUTFChars(fn_sys_dict, nullptr);
+    const char *sys_dict = fn_sys_dict ? env->GetStringUTFChars(fn_sys_dict, nullptr) : nullptr;
+    if (!sys_dict) return JNI_FALSE;
     const char *usr_dict = fn_usr_dict ? env->GetStringUTFChars(fn_usr_dict, nullptr) : nullptr;
 
     bool result = im_open_decoder(sys_dict, usr_dict);
@@ -46,36 +47,11 @@ Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeSearch(
         JNIEnv *env, jclass clazz, jstring py_str) {
     if (!py_str) return 0;
     const char *py = env->GetStringUTFChars(py_str, nullptr);
+    if (!py) return 0;
     size_t len = strlen(py);
     size_t cand_count = im_search(py, len);
     env->ReleaseStringUTFChars(py_str, py);
     return static_cast<jint>(cand_count);
-}
-
-JNIEXPORT jint JNICALL
-Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeAddLetter(
-        JNIEnv *env, jclass clazz, jbyte ch) {
-    char c = static_cast<char>(ch);
-    size_t decoded_len = 0;
-    const char *current_py = im_get_sps_str(&decoded_len);
-    char new_buf[256];
-    size_t current_len = current_py ? strlen(current_py) : 0;
-    if (current_len + 1 >= sizeof(new_buf)) return 0;
-    if (current_len > 0) {
-        memcpy(new_buf, current_py, current_len);
-    }
-    new_buf[current_len] = c;
-    new_buf[current_len + 1] = '\0';
-    return static_cast<jint>(im_search(new_buf, current_len + 1));
-}
-
-JNIEXPORT jint JNICALL
-Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeDelSearch(
-        JNIEnv *env, jclass clazz) {
-    size_t decoded_len = 0;
-    const char *py = im_get_sps_str(&decoded_len);
-    if (!py || strlen(py) == 0) return 0;
-    return static_cast<jint>(im_delsearch(strlen(py) - 1, false, false));
 }
 
 JNIEXPORT jstring JNICALL
@@ -112,12 +88,6 @@ JNIEXPORT jint JNICALL
 Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeGetFixedLen(
         JNIEnv *env, jclass clazz) {
     return static_cast<jint>(im_get_fixed_len());
-}
-
-JNIEXPORT jint JNICALL
-Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeCancelLastChoice(
-        JNIEnv *env, jclass clazz) {
-    return static_cast<jint>(im_cancel_last_choice());
 }
 
 JNIEXPORT void JNICALL

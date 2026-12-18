@@ -22,12 +22,9 @@ object PinyinDecoderJni {
     external fun nativeCloseDecoder()
     external fun nativeResetSearch()
     external fun nativeSearch(pyStr: String): Int
-    external fun nativeAddLetter(ch: Byte): Int
-    external fun nativeDelSearch(): Int
     external fun nativeGetPyStr(decodedOnly: Boolean): String
     external fun nativeGetCandidate(index: Int): String?
     external fun nativeChoose(index: Int): Int
     external fun nativeGetFixedLen(): Int
-    external fun nativeCancelLastChoice(): Int
     external fun nativeFlushCache()
 }
