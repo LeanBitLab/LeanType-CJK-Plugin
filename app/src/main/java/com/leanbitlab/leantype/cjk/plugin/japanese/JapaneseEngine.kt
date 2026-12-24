@@ -52,9 +52,9 @@ class JapaneseEngine(private val dictionary: JapaneseDictionary) {
                         } else {
                             updateContext()
                         }
-                        return true
                     }
-                    return false
+                    // at the start there is nothing to delete here, and the text before it is not ours
+                    return true
                 }
                 return false
             }
@@ -79,8 +79,7 @@ class JapaneseEngine(private val dictionary: JapaneseDictionary) {
                 if (rawBuffer.isNotEmpty()) {
                     // Enter commits raw Hiragana preedit directly without Kanji conversion
                     val conv = RomajiConverter.convert(rawBuffer.toString(), finalize = true)
-                    val commitText = conv.kana.ifEmpty { rawBuffer.toString() }
-                    pendingCommit = commitText
+                    pendingCommit = conv.fullDisplay
                     clearComposition()
                     return true
                 }
@@ -166,7 +165,8 @@ class JapaneseEngine(private val dictionary: JapaneseDictionary) {
         val conv = RomajiConverter.convert(rawBuffer.toString(), finalize = false)
         val baseDisplay = if (conv.pending == "n") conv.kana + "ん" else conv.fullDisplay
         val preeditDisplay = if (rawCursor in 0 until rawBuffer.length) {
-            val cursorKanaPos = minOf(rawCursor, baseDisplay.length)
+            val beforeCursor = RomajiConverter.convert(rawBuffer.substring(0, rawCursor)).fullDisplay
+            val cursorKanaPos = minOf(beforeCursor.length, baseDisplay.length)
             StringBuilder(baseDisplay).insert(cursorKanaPos, '|').toString()
         } else {
             baseDisplay
@@ -189,8 +189,8 @@ class JapaneseEngine(private val dictionary: JapaneseDictionary) {
             }
         }
 
-        // 2. Hiragana representation
-        val hiraganaText = conv.kana + if (conv.pending == "n") "ん" else ""
+        // 2. Hiragana representation, with the letters that are not a kana yet
+        val hiraganaText = queryReading
         if (hiraganaText.isNotEmpty() && candidateList.none { it.text == hiraganaText }) {
             candidateList.add(CjkCandidate(candIndex++, hiraganaText, null))
         }

@@ -90,6 +90,15 @@ Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeGetFixedLen(
     return static_cast<jint>(im_get_fixed_len());
 }
 
+JNIEXPORT jint JNICALL
+Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeGetFixedLetters(
+        JNIEnv *env, jclass clazz) {
+    const uint16 *starts = nullptr;
+    size_t count = im_get_spl_start_pos(starts);
+    size_t fixed = im_get_fixed_len();
+    return starts && fixed <= count ? static_cast<jint>(starts[fixed]) : 0;
+}
+
 JNIEXPORT void JNICALL
 Java_com_leanbitlab_leantype_cjk_plugin_PinyinDecoderJni_nativeFlushCache(
         JNIEnv *env, jclass clazz) {
