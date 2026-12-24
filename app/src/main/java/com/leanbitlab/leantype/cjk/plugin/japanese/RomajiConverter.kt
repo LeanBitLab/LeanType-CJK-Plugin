@@ -75,7 +75,7 @@ object RomajiConverter {
         "va" to "ヴぁ", "vi" to "ヴぃ", "vu" to "ヴ", "ve" to "ヴぇ", "vo" to "ヴぉ",
 
         // Small kana
-        "xtsu" to "っ", "ltsu" to "っ",
+        "xtsu" to "っ", "ltsu" to "っ", "xtu" to "っ", "ltu" to "っ",
         "xa" to "ぁ", "la" to "ぁ", "xi" to "ぃ", "li" to "ぃ",
         "xu" to "ぅ", "lu" to "ぅ", "xe" to "ぇ", "le" to "ぇ",
         "xo" to "ぉ", "lo" to "ぉ",
@@ -91,6 +91,10 @@ object RomajiConverter {
         "!" to "！",
         "~" to "〜"
     )
+
+    /** Everything that is a kana spelling, or can still become one. */
+    private val PREFIXES: Set<String> =
+        ROMAJI_TABLE.keys.flatMapTo(HashSet()) { key -> (1..key.length).map { key.substring(0, it) } }
 
     data class ConversionResult(
         val kana: String,
@@ -133,13 +137,15 @@ object RomajiConverter {
                 kanaBuilder.append(matched)
                 buf = ""
             }
-            // 2. Double 'n' (e.g. "konnichiwa" -> first 'n' is "ん", second 'n' carries over)
+            // 2. Double 'n' (e.g. "konnichiwa" -> first 'n' is "ん", second 'n' carries over
+            // only to a vowel or y, so "honn" is ほん)
             else if (buf.length >= 2 && buf[0] == 'n' && buf[1] == 'n') {
                 kanaBuilder.append("ん")
-                buf = "n"
+                val next = lower.getOrNull(i + 1)
+                buf = if (next != null && next in "aeiouy") "n" else ""
             }
-            // 3. Double consonant (Sokuon 'っ')
-            else if (buf.length >= 2 && buf[0] == buf[1] && buf[0] !in "aeiou") {
+            // 3. Double consonant (Sokuon 'っ'), also the "tch" of "matcha"
+            else if (buf == "tc" || buf.length >= 2 && buf[0] == buf[1] && buf[0] !in "aeiou") {
                 kanaBuilder.append("っ")
                 buf = buf.substring(1)
             }
@@ -157,6 +163,16 @@ object RomajiConverter {
             else if (buf == "n'") {
                 kanaBuilder.append("ん")
                 buf = ""
+            }
+
+            // 6. A letter that can't start a kana any more stays as typed, or it would block all that follows
+            while (buf.isNotEmpty() && buf !in PREFIXES) {
+                kanaBuilder.append(if (buf[0] == 'n') 'ん' else buf[0])
+                buf = buf.substring(1)
+                ROMAJI_TABLE[buf]?.let {
+                    kanaBuilder.append(it)
+                    buf = ""
+                }
             }
 
             i++

@@ -16,4 +16,13 @@ class NormalizePinyinTest {
         )
         for ((raw, expected) in cases) assertEquals(raw, expected, CjkEngineImpl.normalizePinyin(raw))
     }
+
+    @Test
+    fun positionsAreMappedBackToTheTypedLetters() {
+        assertEquals(2, CjkEngineImpl.rawIndex("nihao", 2))
+        assertEquals(3, CjkEngineImpl.rawIndex("vanhao", 4)) // searched as yuanhao
+        assertEquals(5, CjkEngineImpl.rawIndex("zhongvv", 5))
+        assertEquals(5, CjkEngineImpl.rawIndex("nihao", 5))
+        assertEquals(0, CjkEngineImpl.rawIndex("uu", 0))
+    }
 }

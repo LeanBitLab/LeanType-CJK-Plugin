@@ -30,6 +30,41 @@ class JapaneseEngineTest {
     }
 
     @Test
+    fun testRomajiThatUsedToGetStuck() {
+        val cases = mapOf(
+            "honn" to "ほん", "konna" to "こんな", "konnnichiha" to "こんにちは", "kinen" to "きねん",
+            "shin'you" to "しんよう", "matcha" to "まっちゃ", "xtu" to "っ", "qa" to "qあ", "k-" to "kー"
+        )
+        for ((romaji, kana) in cases) {
+            val result = RomajiConverter.convert(romaji, finalize = true)
+            assertEquals(romaji, kana, result.kana)
+            assertEquals(romaji, "", result.pending)
+        }
+        assertEquals("xt", RomajiConverter.convert("xt").pending) // can still become っ
+    }
+
+    @Test
+    fun testUnfinishedLettersAndCursor() {
+        val dictFile = File("src/main/assets/dict_japanese.dat")
+        assertTrue(dictFile.exists())
+        val dict = JapaneseDictionary()
+        assertTrue(dict.init(dictFile, File.createTempFile("test_usr_ja_pending", ".dat").apply { deleteOnExit() }))
+        val engine = JapaneseEngine(dict)
+
+        for (c in "tes") engine.processKey(c.code, 0)
+        assertTrue(engine.processKey(0xff0d, 0))
+        assertEquals("てs", engine.getCommit())
+
+        for (c in "kaki") engine.processKey(c.code, 0)
+        repeat(2) { engine.processKey(0xff51, 0) }
+        assertEquals("か|き", engine.getContext()!!.preedit)
+        repeat(2) { engine.processKey(0xff51, 0) }
+        assertTrue(engine.processKey(0xff08, 0)) // backspace at the start does not reach the editor
+        assertEquals("|かき", engine.getContext()!!.preedit)
+        dict.close()
+    }
+
+    @Test
     fun testKanaInputSkipsRomajiRules() {
         // doubled kana must not become a small tsu, as doubled consonants do in romaji
         assertEquals("はは", RomajiConverter.convert("はは", finalize = true).kana)

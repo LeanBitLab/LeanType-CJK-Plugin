@@ -26,5 +26,7 @@ object PinyinDecoderJni {
     external fun nativeGetCandidate(index: Int): String?
     external fun nativeChoose(index: Int): Int
     external fun nativeGetFixedLen(): Int
+    /** How many letters of the search string the picked characters cover. */
+    external fun nativeGetFixedLetters(): Int
     external fun nativeFlushCache()
 }

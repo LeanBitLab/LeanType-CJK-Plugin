@@ -153,9 +153,9 @@ class CjkEngineImpl : ICjkEngine {
                             val count = searchCurrentPinyin()
                             updatePinyinContext(count)
                         }
-                        return true
                     }
-                    return false
+                    // at the start there is nothing to delete here, and the text before it is not ours
+                    return true
                 }
                 return false
             }
@@ -179,7 +179,7 @@ class CjkEngineImpl : ICjkEngine {
 
             XK_RETURN -> {
                 if (pinyinBuffer.isNotEmpty()) {
-                    pendingPinyinCommit = pinyinBuffer.toString()
+                    pendingPinyinCommit = composedText()
                     clearComposition()
                     return true
                 }
@@ -192,7 +192,7 @@ class CjkEngineImpl : ICjkEngine {
                     if (!candidates.isNullOrEmpty()) {
                         return selectCandidate(0)
                     } else {
-                        pendingPinyinCommit = pinyinBuffer.toString()
+                        pendingPinyinCommit = composedText()
                         clearComposition()
                         return true
                     }
@@ -226,7 +226,8 @@ class CjkEngineImpl : ICjkEngine {
             0xff0c /* ， */, 0x3002 /* 。 */, 0xff01 /* ！ */, 0xff1f /* ？ */,
             0xff1a /* ： */, 0xff1b /* ； */, 0x3001 /* 、 */ -> {
                 if (pinyinBuffer.isNotEmpty()) {
-                    val topCandidate = cachedPinyinContext?.candidates?.firstOrNull()?.text ?: pinyinBuffer.toString()
+                    val topCandidate = cachedPinyinContext?.candidates?.firstOrNull()?.text ?: composedText()
+                    val tail = if (topCandidate == composedText()) "" else undecodedTail()
                     val punctChar = when (keysym) {
                         ','.code, 0xff0c -> "，"
                         '.'.code, 0x3002 -> "。"
@@ -237,7 +238,7 @@ class CjkEngineImpl : ICjkEngine {
                         0x3001 -> "、"
                         else -> keysym.toChar().toString()
                     }
-                    pendingPinyinCommit = topCandidate + punctChar
+                    pendingPinyinCommit = topCandidate + tail + punctChar
                     clearComposition()
                     return true
                 }
@@ -253,7 +254,7 @@ class CjkEngineImpl : ICjkEngine {
             japaneseEngine?.getContext()
         } else {
             cachedPinyinContext?.let { context ->
-                context.copy(candidates = context.candidates.map { it.copy(text = localized(it.text)) })
+                context.copy(preedit = localized(context.preedit), candidates = context.candidates.map { it.copy(text = localized(it.text)) })
             }
         }
     }
@@ -281,11 +282,12 @@ class CjkEngineImpl : ICjkEngine {
         if (index !in candidates.indices) return false
 
         val chosenText = candidates[index].text
-        if (chosenText == pinyinBuffer.toString()) {
+        if (chosenText == composedText()) {
             pendingPinyinCommit = chosenText
             clearComposition()
             return true
         }
+        val tail = undecodedTail()
         val newCandCount = PinyinDecoderJni.nativeChoose(index)
         val fixedLen = PinyinDecoderJni.nativeGetFixedLen()
         val pyStr = PinyinDecoderJni.nativeGetPyStr(false)
@@ -296,11 +298,12 @@ class CjkEngineImpl : ICjkEngine {
             } else {
                 chosenText
             }
-            pendingPinyinCommit = fullText
+            pendingPinyinCommit = fullText + tail
             clearComposition()
             return true
         }
 
+        lastPinyinCandidateCount = newCandCount
         updatePinyinContext(newCandCount)
         return true
     }
@@ -381,6 +384,21 @@ class CjkEngineImpl : ICjkEngine {
         return count
     }
 
+    /** What is shown and what Enter commits: the picked characters, then the letters not picked yet. */
+    private fun composedText(): String {
+        val raw = pinyinBuffer.toString()
+        val picked = PinyinDecoderJni.nativeGetFixedLen()
+        if (picked == 0) return raw
+        val sentence = PinyinDecoderJni.nativeGetCandidate(0) ?: return raw
+        return sentence.take(picked) + raw.substring(rawIndex(raw, PinyinDecoderJni.nativeGetFixedLetters())).trimStart('\'')
+    }
+
+    /** The letters at the end that the decoder can't read, no candidate contains them. */
+    private fun undecodedTail(): String {
+        val raw = pinyinBuffer.toString()
+        return raw.substring(rawIndex(raw, PinyinDecoderJni.nativeGetPyStr(true).length)).trim('\'')
+    }
+
     private fun updatePinyinContext(candidateCount: Int) {
         if (pinyinBuffer.isEmpty()) {
             cachedPinyinContext = null
@@ -388,14 +406,18 @@ class CjkEngineImpl : ICjkEngine {
         }
 
         val raw = pinyinBuffer.toString()
+        val composed = composedText()
         val pyStr = PinyinDecoderJni.nativeGetPyStr(false)
-        val base = if (pyStr.isNotEmpty() && pyStr.replace("'", "").length == raw.length) {
+        val base = if (composed != raw) composed else if (pyStr.isNotEmpty() && pyStr.replace("'", "").length == raw.length) {
             applyCasing(pyStr, raw)
         } else {
             raw
         }
-        val preeditDisplay = if (pinyinCursor in 0 until base.length) {
-            StringBuilder(base).insert(pinyinCursor, '|').toString()
+        // left of the letters the cursor has no place between the picked characters, it stays behind them
+        val cursor = if (composed == raw) pinyinCursor
+            else (base.length - (raw.length - pinyinCursor)).coerceAtLeast(PinyinDecoderJni.nativeGetFixedLen())
+        val preeditDisplay = if (cursor in 0 until base.length) {
+            StringBuilder(base).insert(cursor, '|').toString()
         } else {
             base
         }
@@ -412,12 +434,8 @@ class CjkEngineImpl : ICjkEngine {
 
         // If no Chinese candidates were found or raw buffer has uppercase letters, include raw text as fallback candidate
         if (candidateList.isEmpty() || raw.any { it.isUpperCase() }) {
-            if (!candidateList.any { it.text == raw }) {
-                if (candidateList.isEmpty()) {
-                    candidateList.add(CjkCandidate(index = 0, text = raw, comment = null))
-                } else {
-                    candidateList.add(CjkCandidate(index = candidateList.size, text = raw, comment = null))
-                }
+            if (candidateList.none { it.text == composed }) {
+                candidateList.add(CjkCandidate(index = candidateList.size, text = composed, comment = null))
             }
         }
 
@@ -459,6 +477,10 @@ class CjkEngineImpl : ICjkEngine {
             s = REGEX_ISOLATED_V.replace(s, "$1yu")
             return s
         }
+
+        /** Index in [raw] for a length in the normalized string, where a lone v is one letter longer (yu). */
+        internal fun rawIndex(raw: String, normalizedLength: Int): Int =
+            raw.indices.firstOrNull { normalizePinyin(raw.substring(0, it).lowercase()).length >= normalizedLength } ?: raw.length
 
         internal fun isTraditionalChinese(locale: String): Boolean {
             val parts = locale.split("_", "-")
